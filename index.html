@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plataforma de Análisis de Autocorrelación Espacial</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@2.2.1/dist/chartjs-plugin-annotation.min.js"></script>
+    <style>
+        .drag-active {
+            border-color: #10b981 !important; /* emerald-500 */
+            background-color: #ecfdf5 !important; /* emerald-50 */
+        }
+        /* Spinner */
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 3px solid #3b82f6;
+            width: 20px;
+            height: 20px;
+            -webkit-animation: spin 1s linear infinite; /* Safari */
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+            margin-right: 8px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans h-screen flex overflow-hidden">
+
+    <!-- Sidebar Panel Izquierdo -->
+    <aside class="w-80 bg-white border-r border-slate-200 flex flex-col h-full overflow-y-auto shadow-sm z-10 flex-shrink-0">
+        <div class="p-5 border-b border-slate-200">
+            <h1 class="text-xl font-bold text-slate-900 leading-tight">Análisis Espacial</h1>
+            <p class="text-sm text-slate-500 mt-1">Autocorrelación de Moran Global y Local</p>
+        </div>
+
+        <div class="p-5 flex-1 flex flex-col gap-6">
+            <!-- Carga de Datos -->
+            <div>
+                <h2 class="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-3">Carga de Datos</h2>
+                
+                <!-- GeoJSON Input -->
+                <div id="drop-geojson" class="border-2 border-dashed border-slate-300 rounded-lg p-4 text-center cursor-pointer transition-colors hover:bg-slate-50 mb-3 relative">
+                    <input type="file" id="file-geojson" accept=".json,.geojson" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                    <svg class="w-6 h-6 mx-auto text-slate-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <span class="text-sm font-medium text-slate-600">Capa GeoJSON</span>
+                    <p class="text-xs text-slate-400 mt-1" id="geojson-status">Polígonos (.json)</p>
+                </div>
+
+                <!-- CSV Input -->
+                <div id="drop-csv" class="border-2 border-dashed border-slate-300 rounded-lg p-4 text-center cursor-pointer transition-colors hover:bg-slate-50 relative">
+                    <input type="file" id="file-csv" accept=".csv" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                    <svg class="w-6 h-6 mx-auto text-slate-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    <span class="text-sm font-medium text-slate-600">Datasets CSV</span>
+                    <p class="text-xs text-slate-400 mt-1" id="csv-status">Variables Numéricas</p>
+                </div>
+            </div>
+
+            <!-- Configuración -->
+            <div class="space-y-4">
+                <h2 class="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-2">Configuración</h2>
+                
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Clave de Unión (Join ID)</label>
+                    <select id="select-join-id" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 p-2.5">
+                        <option value="">Seleccione ID...</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Criterio de Vecindad</label>
+                    <select id="select-vecindad" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 p-2.5">
+                        <option value="reina">Reina (Queen) - Comparten 1+ vértice</option>
+                        <option value="torre">Torre (Rook) - Comparten 2+ vértices</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Variable a Analizar</label>
+                    <select id="select-variable" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 p-2.5">
+                        <option value="">Seleccione variable numérica...</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div id="error-msg" class="text-red-600 text-sm hidden font-medium bg-red-50 p-3 rounded-lg border border-red-200"></div>
+
+            <div class="mt-auto pt-4 space-y-3">
+                <button id="btn-procesar" class="w-full text-white bg-blue-600 hover:bg-blue-700 focus:ring-4 focus:ring-blue-300 font-medium rounded-lg text-sm px-5 py-3 focus:outline-none transition-colors shadow-sm disabled:opacity-50 flex justify-center items-center">
+                    <span id="btn-text">Procesar y Calcular</span>
+                </button>
+                <button id="btn-simular" class="w-full text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 focus:ring-4 focus:ring-slate-100 font-medium rounded-lg text-sm px-5 py-2.5 focus:outline-none transition-colors">
+                    Usar Simulación de Prueba
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 flex flex-col h-full overflow-hidden">
+        <!-- Encabezado -->
+        <header class="bg-white border-b border-slate-200 px-8 py-5 flex justify-between items-center shadow-sm z-0">
+            <div>
+                <h2 class="text-2xl font-bold text-slate-800">Resultados del Análisis</h2>
+                <p class="text-sm text-slate-500" id="dataset-info">Esperando datos...</p>
+            </div>
+        </header>
+
+        <!-- Contenido desplazable -->
+        <div class="flex-1 overflow-y-auto p-8 bg-slate-50">
+            
+            <!-- Tarjetas de Métricas -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                    <div class="text-sm font-semibold text-slate-500 mb-1">Índice de Moran Global (I)</div>
+                    <div class="text-3xl font-bold text-slate-800" id="metric-i">--</div>
+                    <div class="text-sm mt-2 font-medium" id="metric-i-interpretation"></div>
+                </div>
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                    <div class="text-sm font-semibold text-slate-500 mb-1">Z-Score (Puntaje Z)</div>
+                    <div class="text-3xl font-bold text-slate-800" id="metric-z">--</div>
+                    <div class="text-sm mt-2 text-slate-500">Desviaciones estándar</div>
+                </div>
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                    <div class="text-sm font-semibold text-slate-500 mb-1">P-Valor (Pseudo)</div>
+                    <div class="text-3xl font-bold text-slate-800" id="metric-p">--</div>
+                    <div class="text-sm mt-2 font-medium" id="metric-p-interpretation"></div>
+                </div>
+            </div>
+
+            <!-- Gráfico de Dispersión -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 mb-8 overflow-hidden">
+                <div class="px-6 py-4 border-b border-slate-200 bg-slate-50/50">
+                    <h3 class="text-lg font-bold text-slate-800">Gráfico de Dispersión de Moran (LISA)</h3>
+                    <p class="text-sm text-slate-500">Relación entre la variable estandarizada y su rezago espacial.</p>
+                </div>
+                <div class="p-6">
+                    <div class="relative h-[400px] w-full">
+                        <canvas id="moran-chart"></canvas>
+                    </div>
+                    <!-- Leyenda Cuadrantes -->
+                    <div class="flex flex-wrap gap-4 mt-6 justify-center text-sm">
+                        <div class="flex items-center"><span class="w-3 h-3 rounded-full bg-red-500 mr-2"></span> Alto-Alto (AA) - Clúster Hotspot</div>
+                        <div class="flex items-center"><span class="w-3 h-3 rounded-full bg-blue-500 mr-2"></span> Bajo-Bajo (BB) - Clúster Coldspot</div>
+                        <div class="flex items-center"><span class="w-3 h-3 rounded-full bg-orange-400 mr-2"></span> Alto-Bajo (AB) - Outlier</div>
+                        <div class="flex items-center"><span class="w-3 h-3 rounded-full bg-cyan-400 mr-2"></span> Bajo-Alto (BA) - Outlier</div>
+                        <div class="flex items-center"><span class="w-3 h-3 rounded-full bg-slate-300 mr-2"></span> No Significativo (NS)</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabla de Datos -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-slate-200 bg-slate-50/50 flex justify-between items-center">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-800">Resumen Territorial</h3>
+                        <p class="text-sm text-slate-500">Resultados por unidad espacial.</p>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-sm text-left text-slate-600">
+                        <thead class="text-xs text-slate-700 uppercase bg-slate-50 border-b border-slate-200">
+                            <tr>
+                                <th scope="col" class="px-6 py-3 font-semibold">ID Unidad</th>
+                                <th scope="col" class="px-6 py-3 font-semibold">Valor (y)</th>
+                                <th scope="col" class="px-6 py-3 font-semibold">Z-Valor</th>
+                                <th scope="col" class="px-6 py-3 font-semibold">Rezago (Wz)</th>
+                                <th scope="col" class="px-6 py-3 font-semibold">Cuadrante LISA</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-body" class="divide-y divide-slate-100">
+                            <!-- Filas generadas dinámicamente -->
+                            <tr>
+                                <td colspan="5" class="px-6 py-8 text-center text-slate-500">Sin datos para mostrar. Cargue archivos o ejecute simulación.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Lógica JavaScript (Native JS) -->
+    <script>
+        // Registrando el plugin de anotaciones para Chart.js
+        Chart.register(window['chartjs-plugin-annotation']);
+
+        // --- ESTADO GLOBAL ---
+        let state = {
+            geojsonFeatures: null,
+            csvData: null, // Array de objetos
+            csvHeaders: [],
+            mergedData: [], // Combina geojson y csv
+            weightsMatrix: null,
+            chartInstance: null
+        };
+
+        // --- ELEMENTOS DOM ---
+        const dropGeojson = document.getElementById('drop-geojson');
+        const fileGeojson = document.getElementById('file-geojson');
+        const geojsonStatus = document.getElementById('geojson-status');
+        
+        const dropCsv = document.getElementById('drop-csv');
+        const fileCsv = document.getElementById('file-csv');
+        const csvStatus = document.getElementById('csv-status');
+
+        const selectJoin = document.getElementById('select-join-id');
+        const selectVar = document.getElementById('select-variable');
+        const selectVecindad = document.getElementById('select-vecindad');
+        
+        const btnProcesar = document.getElementById('btn-procesar');
+        const btnSimular = document.getElementById('btn-simular');
+        const errorMsg = document.getElementById('error-msg');
+
+        // --- MANEJO DE ARCHIVOS Y DRAG & DROP ---
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.currentTarget.classList.add('drag-active');
+        }
+        function handleDragLeave(e) {
+            e.currentTarget.classList.remove('drag-active');
+        }
+        function handleDropGeojson(e) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('drag-active');
+            const file = e.dataTransfer ? e.dataTransfer.files[0] : e.target.files[0];
+            if (file) readFileGeojson(file);
+        }
+        function handleDropCsv(e) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('drag-active');
+            const file = e.dataTransfer ? e.dataTransfer.files[0] : e.target.files[0];
+            if (file) readFileCsv(file);
+        }
+
+        dropGeojson.addEventListener('dragover', handleDragOver);
+        dropGeojson.addEventListener('dragleave', handleDragLeave);
+        dropGeojson.addEventListener('drop', handleDropGeojson);
+        fileGeojson.addEventListener('change', handleDropGeojson);
+
+        dropCsv.addEventListener('dragover', handleDragOver);
+        dropCsv.addEventListener('dragleave', handleDragLeave);
+        dropCsv.addEventListener('drop', handleDropCsv);
+        fileCsv.addEventListener('change', handleDropCsv);
+
+        function readFileGeojson(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (!data.features || data.type !== 'FeatureCollection') throw new Error("GeoJSON inválido");
+                    state.geojsonFeatures = data.features;
+                    geojsonStatus.textContent = `Cargado: ${file.name} (${data.features.length} polígonos)`;
+                    geojsonStatus.classList.replace('text-slate-400', 'text-emerald-600');
+                    updateJoinDropdown();
+                } catch (err) {
+                    showError("Error al leer GeoJSON: Asegúrate de que sea un archivo válido.");
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function readFileCsv(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                const rows = text.split('\n').filter(r => r.trim() !== '');
+                if (rows.length < 2) {
+                    showError("CSV inválido: No hay suficientes datos.");
+                    return;
+                }
+                
+                const delimiter = rows[0].includes(';') ? ';' : ',';
+                const headers = rows[0].split(delimiter).map(h => h.trim().replace(/^"|"$/g, ''));
+                state.csvHeaders = headers;
+                
+                const parsed = [];
+                for (let i = 1; i < rows.length; i++) {
+                    const vals = rows[i].split(delimiter).map(v => v.trim().replace(/^"|"$/g, ''));
+                    let obj = {};
+                    headers.forEach((h, idx) => obj[h] = vals[idx]);
+                    parsed.push(obj);
+                }
+                
+                state.csvData = parsed;
+                csvStatus.textContent = `Cargado: ${file.name} (${parsed.length} filas)`;
+                csvStatus.classList.replace('text-slate-400', 'text-emerald-600');
+                
+                updateJoinDropdown();
+                updateVariableDropdown();
+            };
+            reader.readAsText(file);
+        }
+
+        function updateJoinDropdown() {
+            selectJoin.innerHTML = '<option value="">Seleccione ID común...</option>';
+            
+            let geoKeys = new Set();
+            if (state.geojsonFeatures && state.geojsonFeatures.length > 0) {
+                Object.keys(state.geojsonFeatures[0].properties || {}).forEach(k => geoKeys.add(k));
+            }
+            
+            let csvKeys = new Set(state.csvHeaders || []);
+            
+            // Encontrar llaves en común o añadir todas si solo hay un archivo
+            let options = new Set([...geoKeys, ...csvKeys]);
+            
+            options.forEach(k => {
+                let isCommon = geoKeys.has(k) && csvKeys.has(k);
+                let opt = document.createElement('option');
+                opt.value = k;
+                opt.textContent = k + (isCommon ? ' (Recomendado)' : '');
+                selectJoin.appendChild(opt);
+            });
+        }
+
+        function updateVariableDropdown() {
+            selectVar.innerHTML = '<option value="">Seleccione variable numérica...</option>';
+            if (!state.csvData) return;
+            
+            // Detectar columnas numéricas
+            const firstRow = state.csvData[0];
+            const numericKeys = state.csvHeaders.filter(k => !isNaN(parseFloat(firstRow[k])));
+            
+            numericKeys.forEach(k => {
+                let opt = document.createElement('option');
+                opt.value = k;
+                opt.textContent = k;
+                selectVar.appendChild(opt);
+            });
+        }
+
+        function showError(msg) {
+            errorMsg.textContent = msg;
+            errorMsg.classList.remove('hidden');
+            setTimeout(() => errorMsg.classList.add('hidden'), 5000);
+        }
+
+        // --- MATEMÁTICAS Y ESTADÍSTICA ---
+
+        const math = {
+            mean: arr => arr.reduce((a, b) => a + b, 0) / arr.length,
+            variance: (arr, m) => arr.reduce((a, b) => a + Math.pow(b - m, 2), 0) / arr.length,
+            zscore: (val, m, sd) => (val - m) / sd
+        };
+
+        function getCoordinates(geometry) {
+            let coords = [];
+            function flatten(arr) {
+                if (typeof arr[0] === 'number') coords.push(arr.join(','));
+                else arr.forEach(flatten);
+            }
+            if(geometry && geometry.coordinates) flatten(geometry.coordinates);
+            return [...new Set(coords)]; // Unique points
+        }
+
+        function calculateWeightsMatrix(features, criterion) {
+            const n = features.length;
+            let W = Array(n).fill(0).map(() => Array(n).fill(0));
+            const featCoords = features.map(f => getCoordinates(f.geometry));
+
+            for (let i = 0; i < n; i++) {
+                for (let j = i + 1; j < n; j++) {
+                    // Contar vértices compartidos
+                    const set1 = new Set(featCoords[i]);
+                    let shared = 0;
+                    for (let coord of featCoords[j]) {
+                        if (set1.has(coord)) shared++;
+                        if (shared > 1) break; // Optimización
+                    }
+
+                    let isNeighbor = false;
+                    if (criterion === 'reina' && shared >= 1) isNeighbor = true;
+                    if (criterion === 'torre' && shared >= 2) isNeighbor = true;
+
+                    if (isNeighbor) {
+                        W[i][j] = 1;
+                        W[j][i] = 1;
+                    }
+                }
+            }
+            return W;
+        }
+
+        function rowStandardize(W) {
+            const n = W.length;
+            let W_std = Array(n).fill(0).map(() => Array(n).fill(0));
+            for (let i = 0; i < n; i++) {
+                const sum = W[i].reduce((a, b) => a + b, 0);
+                if (sum > 0) {
+                    for (let j = 0; j < n; j++) {
+                        W_std[i][j] = W[i][j] / sum;
+                    }
+                }
+            }
+            return W_std;
+        }
+
+        function calculateGlobalMoran(y, W_std) {
+            const n = y.length;
+            const m = math.mean(y);
+            const S0 = W_std.reduce((acc, row) => acc + row.reduce((a, b) => a + b, 0), 0); // Para W estandarizada por filas S0 = N (si no hay islas)
+            
+            let numerator = 0;
+            let denominator = 0;
+
+            for (let i = 0; i < n; i++) {
+                denominator += Math.pow(y[i] - m, 2);
+                for (let j = 0; j < n; j++) {
+                    if (W_std[i][j] > 0) {
+                        numerator += W_std[i][j] * (y[i] - m) * (y[j] - m);
+                    }
+                }
+            }
+            
+            if (denominator === 0) return 0;
+            return (n / S0) * (numerator / denominator);
+        }
+
+        // Permutación de Fisher-Yates
+        function shuffle(array) {
+            let currentIndex = array.length, randomIndex;
+            while (currentIndex != 0) {
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+
+        function simulateMonteCarlo(y, W_std, iterations = 999) {
+            const I_obs = calculateGlobalMoran(y, W_std);
+            let I_sim = [];
+            
+            for (let i = 0; i < iterations; i++) {
+                let y_perm = shuffle([...y]);
+                I_sim.push(calculateGlobalMoran(y_perm, W_std));
+            }
+            
+            // Añadir el observado a la distribución
+            I_sim.push(I_obs);
+            
+            const mean_I = math.mean(I_sim);
+            const var_I = math.variance(I_sim, mean_I);
+            const sd_I = Math.sqrt(var_I);
+            
+            const z_score = (I_obs - mean_I) / sd_I;
+            
+            // P-value empírico
+            let count_greater = I_sim.filter(val => val >= I_obs).length;
+            let count_less = I_sim.filter(val => val <= I_obs).length;
+            
+            let p_value = Math.min(count_greater, count_less) / (iterations + 1);
+            
+            // Test de dos colas
+            if (p_value < 0.5) p_value = p_value * 2;
+            
+            return {
+                I: I_obs,
+                E_I: mean_I,
+                Z: z_score,
+                p: p_value
+            };
+        }
+
+        function calculateLISA(y, W_std) {
+            const n = y.length;
+            const m = math.mean(y);
+            const variance = math.variance(y, m);
+            const sd = Math.sqrt(variance);
+            
+            let results = [];
+            
+            for (let i = 0; i < n; i++) {
+                // z estandarizado
+                const z_i = math.zscore(y[i], m, sd);
+                
+                // lag espacial (Wz)
+                let wz_i = 0;
+                for (let j = 0; j < n; j++) {
+                    if (W_std[i][j] > 0) {
+                        wz_i += W_std[i][j] * math.zscore(y[j], m, sd);
+                    }
+                }
+                
+                // Local I
+                const I_i = (z_i * wz_i); // versión simplificada (proporcional)
+                
+                // Cuadrante
+                let quadrant = 'NS'; // Por defecto
+                let code = '';
+                
+                // Aquí para una aplicación real haríamos permutación local para significancia (p<0.05).
+                // Para este SPA clasificaremos todos para visualizar la dispersión:
+                if (z_i >= 0 && wz_i >= 0) { quadrant = 'Alto-Alto'; code = 'AA'; }
+                else if (z_i < 0 && wz_i < 0) { quadrant = 'Bajo-Bajo'; code = 'BB'; }
+                else if (z_i >= 0 && wz_i < 0) { quadrant = 'Alto-Bajo'; code = 'AB'; }
+                else if (z_i < 0 && wz_i >= 0) { quadrant = 'Bajo-Alto'; code = 'BA'; }
+
+                results.push({
+                    z: z_i,
+                    wz: wz_i,
+                    I_i: I_i,
+                    quadrant: quadrant,
+                    code: code
+                });
+            }
+            
+            return results;
+        }
+
+        // --- GENERADOR DE MOCK DATA ---
+        function generateMockData() {
+            const cols = 8;
+            const rows = 5;
+            let features = [];
+            let csv = [];
+            
+            // Crear cuadrícula 8x5 (polígonos simples)
+            for (let i = 0; i < cols; i++) {
+                for (let j = 0; j < rows; j++) {
+                    const id = `P-${i}-${j}`;
+                    // Coordenadas cuadradas
+                    const x = i * 10, y = j * 10;
+                    const coords = [[[x, y], [x+10, y], [x+10, y+10], [x, y+10], [x, y]]];
+                    
+                    features.push({
+                        type: "Feature",
+                        properties: { ID_PROV: id, NOMBRE: `Provincia ${i+1}${j+1}` },
+                        geometry: { type: "Polygon", coordinates: coords }
+                    });
+                    
+                    // Variable autocorrelacionada (Gradiente diagonal + ruido)
+                    let baseValue = (i * 5) + (j * 8); // Tendencia fuerte espacial
+                    let noise = (Math.random() - 0.5) * 15;
+                    let val = Math.max(0, Math.min(100, baseValue + noise));
+                    
+                    csv.push({
+                        ID_PROV: id,
+                        TASA_ANEMIA: val.toFixed(2),
+                        INDICE_POBREZA: (val * 0.8 + Math.random()*10).toFixed(2)
+                    });
+                }
+            }
+            
+            state.geojsonFeatures = features;
+            state.csvData = csv;
+            state.csvHeaders = ['ID_PROV', 'TASA_ANEMIA', 'INDICE_POBREZA'];
+            
+            geojsonStatus.textContent = "Datos de prueba (40 polígonos)";
+            geojsonStatus.classList.replace('text-slate-400', 'text-emerald-600');
+            csvStatus.textContent = "Datos de prueba (40 filas)";
+            csvStatus.classList.replace('text-slate-400', 'text-emerald-600');
+            
+            updateJoinDropdown();
+            updateVariableDropdown();
+            
+            // Auto seleccionar para procesar suavemente
+            setTimeout(() => {
+                selectJoin.value = 'ID_PROV';
+                selectVar.value = 'TASA_ANEMIA';
+                btnProcesar.click();
+            }, 100);
+        }
+
+        // --- FLUJO PRINCIPAL DE PROCESAMIENTO ---
+        
+        btnSimular.addEventListener('click', () => {
+            generateMockData();
+        });
+
+        btnProcesar.addEventListener('click', async () => {
+            if (!state.geojsonFeatures && !state.csvData) {
+                // Fallback automático pedido en el requerimiento si no hay nada
+                generateMockData();
+                return;
+            }
+
+            const joinId = selectJoin.value;
+            const variable = selectVar.value;
+            const vecindad = selectVecindad.value;
+
+            if (!joinId || !variable) {
+                showError("Debe seleccionar la clave de unión y la variable a analizar.");
+                return;
+            }
+
+            // UI estado de carga
+            const btnText = document.getElementById('btn-text');
+            btnText.innerHTML = '<span class="loader"></span> Calculando...';
+            btnProcesar.disabled = true;
+
+            // setTimeout para permitir renderizado del spinner
+            setTimeout(() => {
+                try {
+                    ejecutarAnalisis(joinId, variable, vecindad);
+                } catch (e) {
+                    showError("Error en el cálculo: " + e.message);
+                    console.error(e);
+                } finally {
+                    btnText.innerHTML = 'Procesar y Calcular';
+                    btnProcesar.disabled = false;
+                }
+            }, 50);
+        });
+
+        function ejecutarAnalisis(joinId, variable, vecindad) {
+            // 1. Join Datos (Inner Join)
+            // Crear index de CSV
+            const csvIndex = {};
+            state.csvData.forEach(row => {
+                csvIndex[row[joinId]] = row;
+            });
+
+            // Filtrar features que tienen matching row y crear el array Y
+            let featuresValidos = [];
+            let y_values = [];
+            let ids_validos = [];
+
+            state.geojsonFeatures.forEach(feat => {
+                const fId = feat.properties[joinId];
+                if (fId && csvIndex[fId]) {
+                    const val = parseFloat(csvIndex[fId][variable]);
+                    if (!isNaN(val)) {
+                        featuresValidos.push(feat);
+                        y_values.push(val);
+                        ids_validos.push(fId);
+                    }
+                }
+            });
+
+            if (featuresValidos.length < 3) {
+                throw new Error("Pocos datos coincidentes para análisis espacial (min 3).");
+            }
+
+            document.getElementById('dataset-info').textContent = 
+                `Variable: ${variable} | Unidades Analizadas: ${featuresValidos.length} | Contigüidad: ${vecindad}`;
+
+            // 2. Matriz de pesos W
+            let W_raw = calculateWeightsMatrix(featuresValidos, vecindad);
+            let W_std = rowStandardize(W_raw);
+
+            // 3. Inferencia de Moran Global
+            const stats = simulateMonteCarlo(y_values, W_std, 999);
+
+            // 4. LISA Local
+            const lisa = calculateLISA(y_values, W_std);
+
+            // --- ACTUALIZAR INTERFAZ ---
+
+            // Cartas métricas
+            const iColor = stats.I > 0 ? 'text-emerald-600' : (stats.I < 0 ? 'text-blue-600' : 'text-slate-600');
+            document.getElementById('metric-i').textContent = stats.I.toFixed(4);
+            document.getElementById('metric-i').className = `text-3xl font-bold ${iColor}`;
+            
+            let iText = "Aleatoriedad Espacial";
+            if (stats.I > 0.1) iText = "Autocorrelación Positiva (Agrupamiento)";
+            if (stats.I < -0.1) iText = "Autocorrelación Negativa (Dispersión)";
+            document.getElementById('metric-i-interpretation').textContent = iText;
+
+            document.getElementById('metric-z').textContent = stats.Z.toFixed(2);
+            document.getElementById('metric-p').textContent = stats.p.toFixed(3);
+
+            let pText = "No Significativo";
+            let pColor = "text-slate-500";
+            if (stats.p < 0.01) { pText = "Altamente Significativo (p < 0.01)"; pColor = "text-emerald-600"; }
+            else if (stats.p < 0.05) { pText = "Significativo (p < 0.05)"; pColor = "text-emerald-600"; }
+            else if (stats.p < 0.1) { pText = "Marginalmente Significativo (p < 0.1)"; pColor = "text-blue-500"; }
+            
+            const pIntElem = document.getElementById('metric-p-interpretation');
+            pIntElem.textContent = pText;
+            pIntElem.className = `text-sm mt-2 font-medium ${pColor}`;
+
+            // Tabla
+            const tbody = document.getElementById('table-body');
+            tbody.innerHTML = '';
+            
+            lisa.forEach((l, idx) => {
+                let badgeClass = "bg-slate-100 text-slate-800";
+                if(l.code==='AA') badgeClass = "bg-red-100 text-red-800 border border-red-200";
+                if(l.code==='BB') badgeClass = "bg-blue-100 text-blue-800 border border-blue-200";
+                if(l.code==='AB') badgeClass = "bg-orange-100 text-orange-800 border border-orange-200";
+                if(l.code==='BA') badgeClass = "bg-cyan-100 text-cyan-800 border border-cyan-200";
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap font-medium text-slate-900">${ids_validos[idx]}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${y_values[idx].toFixed(2)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${l.z.toFixed(3)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${l.wz.toFixed(3)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeClass}">${l.quadrant} (${l.code})</span>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            // Gráfico Scatter
+            renderChart(lisa);
+        }
+
+        function renderChart(lisaData) {
+            const ctx = document.getElementById('moran-chart').getContext('2d');
+            
+            if (state.chartInstance) {
+                state.chartInstance.destroy();
+            }
+
+            // Separar datos por color de cuadrante
+            const colors = {
+                'AA': '#ef4444', // red-500
+                'BB': '#3b82f6', // blue-500
+                'AB': '#fb923c', // orange-400
+                'BA': '#22d3ee', // cyan-400
+                'NS': '#cbd5e1'  // slate-300
+            };
+
+            const dataPoints = lisaData.map(d => ({
+                x: d.z,
+                y: d.wz,
+                code: d.code
+            }));
+
+            // Calcular Moran's I como pendiente de la recta (regresión lineal z vs wz)
+            // I = sum(z*wz) / sum(z^2)
+            let sum_z2 = 0;
+            let sum_zwz = 0;
+            lisaData.forEach(d => {
+                sum_z2 += d.z * d.z;
+                sum_zwz += d.z * d.wz;
+            });
+            const slope = sum_zwz / sum_z2;
+
+            // Determinar extremos del gráfico
+            const maxZ = Math.max(...lisaData.map(d => Math.abs(d.z))) * 1.2;
+            const minZ = -maxZ;
+            
+            state.chartInstance = new Chart(ctx, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: 'Unidades Espaciales',
+                        data: dataPoints,
+                        backgroundColor: (ctx) => {
+                            const code = ctx.raw?.code || 'NS';
+                            return colors[code];
+                        },
+                        pointRadius: 6,
+                        pointHoverRadius: 8,
+                        pointBorderColor: '#fff',
+                        pointBorderWidth: 1,
+                    },
+                    {
+                        // Línea de regresión Moran's I
+                        type: 'line',
+                        label: `Línea Global Moran (Pendiente = ${slope.toFixed(2)})`,
+                        data: [
+                            {x: minZ, y: minZ * slope},
+                            {x: maxZ, y: maxZ * slope}
+                        ],
+                        borderColor: '#475569', // slate-600
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        fill: false,
+                        pointRadius: 0,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => {
+                                    if(context.datasetIndex === 1) return `Línea Moran (I=${slope.toFixed(2)})`;
+                                    return `Z: ${context.raw.x.toFixed(2)} | Wz: ${context.raw.y.toFixed(2)} (${context.raw.code})`;
+                                }
+                            }
+                        },
+                        annotation: {
+                            annotations: {
+                                lineX: {
+                                    type: 'line',
+                                    xMin: 0,
+                                    xMax: 0,
+                                    borderColor: 'rgba(0,0,0,0.2)',
+                                    borderWidth: 2
+                                },
+                                lineY: {
+                                    type: 'line',
+                                    yMin: 0,
+                                    yMax: 0,
+                                    borderColor: 'rgba(0,0,0,0.2)',
+                                    borderWidth: 2
+                                },
+                                // Textos de los cuadrantes
+                                labelAA: {
+                                    type: 'label',
+                                    xValue: maxZ * 0.8,
+                                    yValue: maxZ * 0.8,
+                                    content: 'Alto-Alto (AA)',
+                                    color: 'rgba(239, 68, 68, 0.5)',
+                                    font: { size: 16, weight: 'bold' }
+                                },
+                                labelBB: {
+                                    type: 'label',
+                                    xValue: minZ * 0.8,
+                                    yValue: minZ * 0.8,
+                                    content: 'Bajo-Bajo (BB)',
+                                    color: 'rgba(59, 130, 246, 0.5)',
+                                    font: { size: 16, weight: 'bold' }
+                                },
+                                labelAB: {
+                                    type: 'label',
+                                    xValue: maxZ * 0.8,
+                                    yValue: minZ * 0.8,
+                                    content: 'Alto-Bajo (AB)',
+                                    color: 'rgba(251, 146, 60, 0.5)',
+                                    font: { size: 16, weight: 'bold' }
+                                },
+                                labelBA: {
+                                    type: 'label',
+                                    xValue: minZ * 0.8,
+                                    yValue: maxZ * 0.8,
+                                    content: 'Bajo-Alto (BA)',
+                                    color: 'rgba(34, 211, 238, 0.5)',
+                                    font: { size: 16, weight: 'bold' }
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: { display: true, text: 'Variable Estandarizada (Z)', font: {weight: 'bold'} },
+                            min: minZ, max: maxZ
+                        },
+                        y: {
+                            title: { display: true, text: 'Rezago Espacial (Wz)', font: {weight: 'bold'} },
+                            min: minZ, max: maxZ
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
